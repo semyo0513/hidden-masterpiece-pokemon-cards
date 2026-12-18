@@ -19,6 +19,17 @@ const state = {
 
 const $ = id => document.getElementById(id);
 
+async function withLoading(message, fn) {
+  const modal = $('loading-modal');
+  $('loading-modal-text').textContent = message || '처리 중입니다. 잠시만 기다려주세요...';
+  modal.classList.remove('hidden');
+  try {
+    return await fn();
+  } finally {
+    modal.classList.add('hidden');
+  }
+}
+
 function init() {
   updateModeIndicator();
 
@@ -123,10 +134,10 @@ async function handleStudentLogin(e) {
 
 async function handleTeacherLogin(e) {
   e.preventDefault();
-  const res = await api.teacherLogin({
+  const res = await withLoading('교사 로그인 중입니다...', () => api.teacherLogin({
     email: $('teacher-login-email').value.trim(),
     password: $('teacher-login-password').value
-  });
+  }));
   if (!res.success) {
     alert(res.error || '교사 로그인에 실패했습니다.');
     return;
@@ -136,12 +147,12 @@ async function handleTeacherLogin(e) {
 
 async function handleTeacherRegister(e) {
   e.preventDefault();
-  const res = await api.teacherRegister({
+  const res = await withLoading('교사 회원가입 및 미션 생성 중입니다...', () => api.teacherRegister({
     school: $('teacher-reg-school').value.trim(),
     name: $('teacher-reg-name').value.trim(),
     email: $('teacher-reg-email').value.trim(),
     password: $('teacher-reg-password').value
-  });
+  }));
   if (!res.success) {
     alert(res.error || '교사 회원가입에 실패했습니다.');
     return;
@@ -151,7 +162,7 @@ async function handleTeacherRegister(e) {
 }
 
 async function performLogin(payload) {
-  const res = await api.loginOrRegister(payload);
+  const res = await withLoading('전시관에 입장하는 중입니다...', () => api.loginOrRegister(payload));
   if (!res.success) {
     alert(res.error || '로그인에 실패했습니다.');
     return;
@@ -271,8 +282,10 @@ function addRevisionRow() {
 async function handleImageUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
-  const base64 = await compressImageToBase64(file);
-  const res = await api.uploadImage(base64, file.name);
+  const res = await withLoading('이미지를 압축 및 업로드하는 중입니다...', async () => {
+    const base64 = await compressImageToBase64(file);
+    return api.uploadImage(base64, file.name);
+  });
   if (res.success) {
     if (!state.myCard) state.myCard = {};
     state.myCard.image_url = res.image_url;
@@ -324,12 +337,15 @@ function updateStudioPreview() {
 async function handleSaveCard(e) {
   e.preventDefault();
   const cardObj = buildDraftCardObject();
-  const res = await api.saveCard(cardObj);
+  const res = await withLoading('카드를 저장하고 진화 상태를 확인하는 중입니다...', async () => {
+    const saveRes = await api.saveCard(cardObj);
+    if (saveRes.success) await refreshMissionData();
+    return saveRes;
+  });
   if (!res.success) {
     alert(res.error || '저장 실패');
     return;
   }
-  await refreshMissionData();
   if (res.xpDelta > 0) {
     triggerCriticalEffect(`+${res.xpDelta} XP! 보스 타격!`);
   } else {
