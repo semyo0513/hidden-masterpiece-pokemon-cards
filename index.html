@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>숨은 명작 발굴단 | 포켓몬 카드 스타일 디지털 전시관</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/cards.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- 상단 네비게이션 -->
+  <header id="app-header" class="app-header hidden">
+    <div class="header-left">
+      <div class="brand">
+        <span class="brand-icon">🃏</span>
+        <div>
+          <h1>숨은 명작 발굴단</h1>
+          <span id="header-mission-badge" class="mission-badge">미션: -</span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="main-nav">
+      <button class="nav-btn active" data-view="studio">🎨 내 카드 제작</button>
+      <button class="nav-btn" data-view="exhibition">🏛️ 전시관 · 명예의 전당</button>
+      <button class="nav-btn" data-view="battle">⚔️ 1:1 영업 배틀</button>
+      <button id="nav-admin-btn" class="nav-btn hidden" data-view="admin">🐉 보스 레이드(교사)</button>
+    </nav>
+
+    <div class="header-right">
+      <span id="mode-indicator" class="mode-pill">로컬 데모 모드</span>
+      <span id="header-user-info" class="user-pill">-</span>
+      <button id="btn-logout" class="btn-outline-sm">로그아웃</button>
+    </div>
+  </header>
+
+  <!-- 메인 컨테이너 -->
+  <main id="app-main">
+    <!-- 1. 로그인 / 회원가입 뷰 -->
+    <section id="view-login" class="view-section active">
+      <div class="login-wrapper">
+        <div class="login-card">
+          <div class="login-hero">
+            <span class="hero-badge">삼현여자중학교 국어과 프로젝트</span>
+            <h2>🃏 숨은 명작 발굴단</h2>
+            <p>나만 아는 명작을 포켓몬 카드로 진화시키고,<br />학급 보스 <strong>'지루함의 마왕'</strong>을 함께 물리치자!</p>
+          </div>
+
+          <form id="login-form" class="login-form">
+            <div class="form-group">
+              <label for="login-mission-code">미션 코드</label>
+              <input type="text" id="login-mission-code" value="SAMHYUN2026" placeholder="예: SAMHYUN2026" required />
+              <small class="hint">데모 체험용 코드: <code>SAMHYUN2026</code></small>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="login-grade">학년</label>
+                <select id="login-grade">
+                  <option value="1">1학년</option>
+                  <option value="2" selected>2학년</option>
+                  <option value="3">3학년</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="login-class">반</label>
+                <input type="number" id="login-class" min="1" max="15" value="3" required />
+              </div>
+              <div class="form-group">
+                <label for="login-number">번호</label>
+                <input type="number" id="login-number" min="1" max="40" value="1" required />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="login-name">이름</label>
+                <input type="text" id="login-name" placeholder="예: 홍길동" required />
+              </div>
+              <div class="form-group">
+                <label for="login-role">역할</label>
+                <select id="login-role">
+                  <option value="student" selected>학생 (발굴단원)</option>
+                  <option value="teacher">교사 (관리자)</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary btn-lg">전시관 입장하기 🚀</button>
+          </form>
+
+          <details class="gas-config-box">
+            <summary>⚙️ Google Apps Script 백엔드 연동 설정 (선택)</summary>
+            <div class="gas-config-inner">
+              <p>GAS 웹 앱 URL을 입력하면 Google Sheets/Drive와 실시간 연동됩니다. 비워두면 브라우저 로컬 데모 모드로 동작합니다.</p>
+              <div class="form-row-inline">
+                <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" />
+                <button type="button" id="btn-save-gas-url" class="btn-secondary">저장</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 내 카드 제작 / 고쳐쓰기 뷰 -->
+    <section id="view-studio" class="view-section hidden">
+      <div id="revision-mode-banner" class="alert-banner hidden">
+        🔒 <strong>M7 고쳐쓰기 집중 모드</strong>가 활성화되었습니다! 앞면 꾸미기는 잠기고, 초고 vs 최종본 비교 및 고쳐쓰기 기록지 작성만 가능합니다.
+      </div>
+
+      <div class="studio-layout">
+        <!-- 좌측: 입력 폼 -->
+        <div class="studio-form-panel">
+          <div class="panel-header">
+            <h2>🎨 비평 카드 스튜디오</h2>
+            <span id="studio-evolution-badge" class="evo-pill">등급: Basic</span>
+          </div>
+
+          <form id="card-form">
+            <!-- 앞면 제작 영역 (고쳐쓰기 집중 모드 시 잠금) -->
+            <fieldset id="front-editor-fieldset">
+              <legend>1. 앞면: 홍보 카드 (M2 · M3 · M8)</legend>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="card-title">작품 제목 (M2)</label>
+                  <input type="text" id="card-title" placeholder="예: 스파이더맨: 뉴 유니버스" required />
+                </div>
+                <div class="form-group">
+                  <label for="card-genre">갈래 (속성)</label>
+                  <select id="card-genre">
+                    <option value="영화">🔥 영화 (불)</option>
+                    <option value="웹툰">⚡ 웹툰 (전기)</option>
+                    <option value="드라마">💧 드라마 (물)</option>
+                    <option value="애니메이션">🌿 애니메이션 (풀)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="card-hp">몰입도 HP (50~200)</label>
+                  <input type="number" id="card-hp" min="50" max="200" step="10" value="120" />
+                </div>
+                <div class="form-group">
+                  <label for="card-age">이용 등급</label>
+                  <select id="card-age">
+                    <option value="전체이용가">전체이용가</option>
+                    <option value="12세이상">12세 이상</option>
+                    <option value="15세이상">15세 이상</option>
+                  </select>
+                </div>
+                <div class="form-group checkbox-group">
+                  <label>
+                    <input type="checkbox" id="card-spoiler-shield" checked />
+                    🛡 스포 방어막 ON
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="card-image-file">작품 이미지 업로드 (자동 압축: 최대 800px)</label>
+                <input type="file" id="card-image-file" accept="image/*" />
+                <small class="copyright-notice">⚠️ 공식 포스터 무단 도용 금지! 직접 그린 그림 또는 적법한 출처 표기를 권장합니다.</small>
+              </div>
+
+              <div class="skill-box">
+                <h4>⚡ 기술 1 (평가 기준 + 근거 장면)</h4>
+                <div class="form-row-2">
+                  <input type="text" id="skill1-title" placeholder="기술명 (예: 압도적 작화)" />
+                  <input type="text" id="skill1-desc" placeholder="근거 장면 (예: 3화 빗속 추격신의 빛 연출)" />
+                </div>
+              </div>
+
+              <div class="skill-box">
+                <h4>⚡ 기술 2 (평가 기준 + 근거 장면)</h4>
+                <div class="form-row-2">
+                  <input type="text" id="skill2-title" placeholder="기술명 (예: 입체적 서사)" />
+                  <input type="text" id="skill2-desc" placeholder="근거 장면 (예: 주인공의 성장과 선택)" />
+                </div>
+              </div>
+            </fieldset>
+
+            <!-- 뒷면 비평문 & 고쳐쓰기 영역 -->
+            <fieldset class="back-editor-fieldset">
+              <legend>2. 뒷면: 비평문 & 고쳐쓰기 (M5 · M7)</legend>
+
+              <div class="form-group">
+                <label for="card-draft">초고 비평문 (M5) <span id="draft-char-count" class="char-count">0자</span></label>
+                <textarea id="card-draft" rows="4" placeholder="[도입: 작품 소개 및 추천 이유] - [전개: 평가 기준 1과 근거] - [결론: 추천 대상 및 한 줄 평]"></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="card-final">최종본 비평문 (600~800자 권장) <span id="final-char-count" class="char-count">0자</span></label>
+                <textarea id="card-final" rows="5" placeholder="초고를 다듬어 최종 비평문을 완성하세요."></textarea>
+              </div>
+
+              <div class="revision-log-box">
+                <div class="revision-header">
+                  <h4>📝 M7 고쳐쓰기 기록지 (3곳 이상 수정 시 Super Rare V 진화!)</h4>
+                  <button type="button" id="btn-add-revision" class="btn-outline-sm">+ 수정 기록 추가</button>
+                </div>
+                <div id="revision-list" class="revision-list"></div>
+              </div>
+            </fieldset>
+
+            <div class="studio-actions">
+              <label class="public-toggle">
+                <input type="checkbox" id="card-is-public" checked />
+                전시관에 공개하기 (+100 XP & 보스 타격!)
+              </label>
+              <button type="submit" class="btn-primary">💾 카드 저장 및 진화 확인</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 우측: 실시간 포켓몬 카드 미리보기 -->
+        <div class="studio-preview-panel">
+          <div class="preview-header">
+            <h3>실시간 카드 미리보기</h3>
+            <span class="preview-tip">💡 카드를 클릭하면 뒷면(비평문)으로 뒤집힙니다!</span>
+          </div>
+          <div id="studio-card-preview" class="card-preview-stage"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 전시관 & 명예의 전당 뷰 -->
+    <section id="view-exhibition" class="view-section hidden">
+      <div class="exhibition-header">
+        <div>
+          <h2>🏛️ 숨은 명작 박람회 전시관</h2>
+          <p>친구들의 카드를 클릭해 비평문을 읽고, <strong>⭐ 크리티컬 히트(잘한 점 2개) + ✨ 강화 제안(고칠 점 1개)</strong>을 남겨주세요!</p>
+        </div>
+      </div>
+
+      <!-- 명예의 전당 큐레이션 -->
+      <div class="hall-of-fame">
+        <h3>🏆 명예의 전당 (테마별 추천작)</h3>
+        <div class="hof-tabs">
+          <button class="hof-tab active" data-hof="all">전체 보기</button>
+          <button class="hof-tab" data-hof="evidence">💎 근거 장인 (V/ex 등급)</button>
+          <button class="hof-tab" data-hof="shield">🛡 스포 방어막</button>
+          <button class="hof-tab" data-hof="popular">🔥 관심 폭발 (좋아요 Top)</button>
+        </div>
+      </div>
+
+      <!-- 필터 바 -->
+      <div class="filter-bar">
+        <select id="filter-genre">
+          <option value="all">모든 갈래</option>
+          <option value="영화">🔥 영화</option>
+          <option value="웹툰">⚡ 웹툰</option>
+          <option value="드라마">💧 드라마</option>
+          <option value="애니메이션">🌿 애니메이션</option>
+        </select>
+        <select id="filter-class">
+          <option value="all">모든 학급</option>
+        </select>
+        <input type="search" id="filter-search" placeholder="작품명 또는 제작자 검색..." />
+      </div>
+
+      <!-- 카드 그리드 -->
+      <div id="exhibition-grid" class="exhibition-grid"></div>
+    </section>
+
+    <!-- 4. 1:1 영업 배틀 뷰 -->
+    <section id="view-battle" class="view-section hidden">
+      <div class="battle-header">
+        <h2>⚔️ 1:1 비평 설득 배틀 (M9 박람회)</h2>
+        <p>서로의 카드를 띄워놓고 1분간 작품을 영업하세요! 가장 꽂힌 근거에 <strong>크리티컬 히트</strong>를 날려주세요.</p>
+      </div>
+
+      <div class="battle-controls">
+        <div class="battle-selector">
+          <label>내 카드</label>
+          <select id="battle-my-card"></select>
+        </div>
+        <div class="battle-timer-box">
+          <span id="battle-timer-display" class="timer-display">01:00</span>
+          <div class="timer-btns">
+            <button id="btn-battle-start" class="btn-primary btn-sm">▶ 1분 영업 시작</button>
+            <button id="btn-battle-reset" class="btn-outline-sm">↺ 리셋</button>
+          </div>
+        </div>
+        <div class="battle-selector">
+          <label>상대방 카드</label>
+          <select id="battle-opponent-card"></select>
+        </div>
+      </div>
+
+      <div class="battle-arena">
+        <div id="battle-left-stage" class="battle-slot"></div>
+        <div class="battle-vs">VS</div>
+        <div id="battle-right-stage" class="battle-slot"></div>
+      </div>
+
+      <div class="battle-action-bar">
+        <button id="btn-critical-hit" class="btn-critical">💥 상대 카드에 크리티컬 히트! (좋아요 + 피드백)</button>
+      </div>
+    </section>
+
+    <!-- 5. 관리자 보스 레이드 대시보드 (교사용) -->
+    <section id="view-admin" class="view-section hidden">
+      <div class="admin-top-bar">
+        <h2>🐉 학급 공동 보스 레이드 대시보드</h2>
+        <div class="admin-controls">
+          <label class="switch-label">
+            <input type="checkbox" id="admin-revision-toggle" />
+            <span>🔒 M7 고쳐쓰기 집중 모드</span>
+          </label>
+          <button id="btn-copy-mission-code" class="btn-outline-sm">📋 참여 코드 복사</button>
+          <button id="btn-new-mission" class="btn-secondary btn-sm">+ 새 미션 개설</button>
+        </div>
+      </div>
+
+      <!-- 보스 HP 게이지 -->
+      <div class="boss-raid-card" id="boss-raid-card">
+        <div class="boss-info">
+          <div class="boss-avatar">👹</div>
+          <div>
+            <span class="boss-tag">학급 공동 레이드 보스</span>
+            <h3 id="boss-name">지루함의 마왕</h3>
+          </div>
+          <div class="boss-hp-numbers">
+            <span id="boss-hp-text">3000 / 3000 HP</span>
+          </div>
+        </div>
+        <div class="boss-hp-bar-bg">
+          <div id="boss-hp-bar-fill" class="boss-hp-bar-fill" style="width: 100%;"></div>
+        </div>
+        <p class="boss-hint">학생들이 카드를 공개(+100), 피드백(+50), 고쳐쓰기(+150), 좋아요(+20)를 할 때마다 보스 HP가 실시간으로 감소합니다!</p>
+      </div>
+
+      <!-- 통계 차트 & 최근 활동 -->
+      <div class="admin-grid">
+        <div class="admin-panel">
+          <h3>📊 반별 미션 참여 & 카드 현황</h3>
+          <canvas id="admin-class-chart" height="200"></canvas>
+        </div>
+        <div class="admin-panel">
+          <h3>🛡️ 카드 관리 (스포일러 블러 / 숨김)</h3>
+          <div id="admin-card-moderation" class="moderation-list"></div>
+        </div>
+      </div>
+
+      <div class="admin-panel">
+        <h3>🏅 학생별 XP 및 활동 현황 (교사 전용 열람)</h3>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>학번/이름</th>
+                <th>카드 제목</th>
+                <th>진화 등급</th>
+                <th>고쳐쓰기</th>
+                <th>좋아요</th>
+                <th>누적 XP</th>
+              </tr>
+            </thead>
+            <tbody id="admin-student-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 카드 상세 & 구조화 피드백 모달 -->
+  <div id="card-detail-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <button id="btn-close-modal" class="modal-close">✕</button>
+      <div class="modal-body-grid">
+        <div id="modal-card-stage" class="modal-card-stage"></div>
+        <div class="modal-feedback-panel">
+          <div class="modal-card-actions">
+            <button id="btn-modal-like" class="btn-like">❤️ 보고 싶어요 (<span id="modal-like-count">0</span>)</button>
+            <span id="modal-evo-status" class="evo-pill">Basic</span>
+          </div>
+
+          <div class="modal-essay-box">
+            <h4>📖 비평문 최종본</h4>
+            <p id="modal-essay-text"></p>
+          </div>
+
+          <div class="modal-comments-box">
+            <h4>💬 친구들의 피드백 (별 2개 + 소원 1개)</h4>
+            <div id="modal-comments-list" class="comments-list"></div>
+
+            <form id="feedback-form" class="feedback-form">
+              <input type="text" id="fb-star1" placeholder="⭐ 크리티컬 히트 1 (잘한 점)" required />
+              <input type="text" id="fb-star2" placeholder="⭐ 크리티컬 히트 2 (잘한 점)" required />
+              <input type="text" id="fb-wish1" placeholder="✨ 강화 제안 1 (고치면 좋을 점)" required />
+              <button type="submit" class="btn-primary btn-sm">피드백 등록 (+50 XP & 보스 타격!)</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 크리티컬 히트 이펙트 오버레이 -->
+  <div id="critical-overlay" class="critical-overlay hidden">
+    <div class="critical-burst">💥 CRITICAL HIT! 💥</div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,576 @@
+import { api, getGasUrl, setGasUrl, isLiveMode, compressImageToBase64 } from './api.js';
+import { createPokemonCardElement, getEvolutionTier } from './cardRenderer.js';
+
+const state = {
+  user: null,
+  mission: null,
+  users: [],
+  cards: [],
+  comments: [],
+  raid: null,
+  myCard: null,
+  revisions: [],
+  hofFilter: 'all',
+  selectedCardId: null,
+  battleTimer: null,
+  battleSeconds: 60,
+  adminChart: null
+};
+
+const $ = id => document.getElementById(id);
+
+function init() {
+  $('gas-url-input').value = getGasUrl();
+  updateModeIndicator();
+
+  $('btn-save-gas-url').addEventListener('click', () => {
+    setGasUrl($('gas-url-input').value);
+    updateModeIndicator();
+    alert(isLiveMode() ? 'GAS 웹 앱 URL이 저장되었습니다.' : '로컬 데모 모드로 전환되었습니다.');
+  });
+
+  $('login-form').addEventListener('submit', handleLogin);
+  $('btn-logout').addEventListener('click', handleLogout);
+
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  // 스튜디오 이벤트
+  $('card-form').addEventListener('submit', handleSaveCard);
+  $('btn-add-revision').addEventListener('click', () => addRevisionRow());
+  $('card-image-file').addEventListener('change', handleImageUpload);
+  ['card-title', 'card-genre', 'card-hp', 'card-age', 'card-spoiler-shield',
+    'skill1-title', 'skill1-desc', 'skill2-title', 'skill2-desc', 'card-draft', 'card-final']
+    .forEach(id => $(id).addEventListener('input', updateStudioPreview));
+
+  // 전시관 필터 & 명예의 전당
+  document.querySelectorAll('.hof-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.hof-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      state.hofFilter = tab.dataset.hof;
+      renderExhibition();
+    });
+  });
+  ['filter-genre', 'filter-class', 'filter-search'].forEach(id => {
+    $(id).addEventListener('input', renderExhibition);
+  });
+
+  // 1:1 영업 배틀
+  $('battle-my-card').addEventListener('change', renderBattleArena);
+  $('battle-opponent-card').addEventListener('change', renderBattleArena);
+  $('btn-battle-start').addEventListener('click', startBattleTimer);
+  $('btn-battle-reset').addEventListener('click', resetBattleTimer);
+  $('btn-critical-hit').addEventListener('click', handleBattleCriticalHit);
+
+  // 관리자 대시보드
+  $('admin-revision-toggle').addEventListener('change', handleToggleRevisionMode);
+  $('btn-copy-mission-code').addEventListener('click', () => {
+    navigator.clipboard?.writeText(state.mission.mission_code);
+    alert(`미션 코드 [${state.mission.mission_code}]가 복사되었습니다!`);
+  });
+  $('btn-new-mission').addEventListener('click', handleCreateNewMission);
+
+  // 모달
+  $('btn-close-modal').addEventListener('click', closeCardModal);
+  document.querySelector('.modal-backdrop').addEventListener('click', closeCardModal);
+  $('btn-modal-like').addEventListener('click', handleModalLike);
+  $('feedback-form').addEventListener('submit', handleAddFeedback);
+}
+
+function updateModeIndicator() {
+  const pill = $('mode-indicator');
+  if (isLiveMode()) {
+    pill.textContent = '🟢 Google Sheets 실시간';
+    pill.classList.add('live');
+  } else {
+    pill.textContent = '🟡 로컬 데모 모드';
+    pill.classList.remove('live');
+  }
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  const payload = {
+    mission_code: $('login-mission-code').value.trim(),
+    grade: $('login-grade').value,
+    class: $('login-class').value,
+    number: $('login-number').value,
+    name: $('login-name').value.trim(),
+    role: $('login-role').value
+  };
+
+  const res = await api.loginOrRegister(payload);
+  if (!res.success) {
+    alert(res.error || '로그인에 실패했습니다.');
+    return;
+  }
+
+  state.user = res.user;
+  state.mission = res.mission;
+
+  $('view-login').classList.add('hidden');
+  $('app-header').classList.remove('hidden');
+  $('header-mission-badge').textContent = `미션: ${state.mission.mission_code}`;
+  $('header-user-info').textContent = `${state.user.grade}학년 ${state.user.class}반 ${state.user.name}`;
+  $('nav-admin-btn').classList.toggle('hidden', state.user.role !== 'teacher');
+
+  await refreshMissionData();
+  switchView(state.user.role === 'teacher' ? 'admin' : 'studio');
+}
+
+function handleLogout() {
+  state.user = null;
+  state.mission = null;
+  $('app-header').classList.add('hidden');
+  document.querySelectorAll('.view-section').forEach(v => v.classList.add('hidden'));
+  $('view-login').classList.remove('hidden');
+}
+
+async function refreshMissionData() {
+  const res = await api.getMissionData(state.mission.mission_code);
+  if (!res.success) return;
+  state.mission = res.mission;
+  state.users = res.users || [];
+  state.cards = res.cards || [];
+  state.comments = res.comments || [];
+  state.raid = res.raid;
+
+  state.myCard = state.cards.find(c => c.user_id === state.user.user_id) || null;
+  loadMyCardToStudio();
+  populateClassFilter();
+}
+
+function switchView(viewName) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
+  document.querySelectorAll('.view-section').forEach(v => v.classList.add('hidden'));
+  $(`view-${viewName}`).classList.remove('hidden');
+
+  if (viewName === 'studio') loadMyCardToStudio();
+  if (viewName === 'exhibition') renderExhibition();
+  if (viewName === 'battle') initBattleView();
+  if (viewName === 'admin') renderAdminDashboard();
+}
+
+function loadMyCardToStudio() {
+  const isRevMode = state.mission?.revision_focus_mode === true || state.mission?.revision_focus_mode === 'true';
+  $('revision-mode-banner').classList.toggle('hidden', !isRevMode);
+  $('front-editor-fieldset').disabled = isRevMode;
+
+  const c = state.myCard || {};
+  $('card-title').value = c.title || '';
+  $('card-genre').value = c.genre_type || '영화';
+  $('card-hp').value = c.hp_rating || 120;
+  $('card-age').value = c.age_rating || '전체이용가';
+  $('card-spoiler-shield').checked = c.spoiler_shield !== false && c.spoiler_shield !== 'false';
+  $('skill1-title').value = c.skill_1_title || '';
+  $('skill1-desc').value = c.skill_1_desc || '';
+  $('skill2-title').value = c.skill_2_title || '';
+  $('skill2-desc').value = c.skill_2_desc || '';
+  $('card-draft').value = c.draft_text || '';
+  $('card-final').value = c.final_text || '';
+  $('card-is-public').checked = c.is_public !== false && c.is_public !== 'false';
+
+  try {
+    state.revisions = c.revision_log ? JSON.parse(c.revision_log) : [];
+  } catch {
+    state.revisions = [];
+  }
+  renderRevisionList();
+  updateStudioPreview();
+}
+
+function renderRevisionList() {
+  const list = $('revision-list');
+  list.innerHTML = '';
+  state.revisions.forEach((rev, idx) => {
+    const row = document.createElement('div');
+    row.className = 'revision-item';
+    row.innerHTML = `
+      <input type="text" placeholder="고치기 전" value="${rev.before || ''}" data-idx="${idx}" data-field="before" />
+      <input type="text" placeholder="고친 후" value="${rev.after || ''}" data-idx="${idx}" data-field="after" />
+      <input type="text" placeholder="고친 이유" value="${rev.reason || ''}" data-idx="${idx}" data-field="reason" />
+      <button type="button" class="btn-outline-sm" data-del="${idx}">삭제</button>
+    `;
+    row.querySelectorAll('input').forEach(inp => {
+      inp.addEventListener('input', e => {
+        state.revisions[idx][e.target.dataset.field] = e.target.value;
+        updateStudioPreview();
+      });
+    });
+    row.querySelector('[data-del]').addEventListener('click', () => {
+      state.revisions.splice(idx, 1);
+      renderRevisionList();
+      updateStudioPreview();
+    });
+    list.appendChild(row);
+  });
+}
+
+function addRevisionRow() {
+  state.revisions.push({ before: '', after: '', reason: '' });
+  renderRevisionList();
+}
+
+async function handleImageUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const base64 = await compressImageToBase64(file);
+  const res = await api.uploadImage(base64, file.name);
+  if (res.success) {
+    if (!state.myCard) state.myCard = {};
+    state.myCard.image_url = res.image_url;
+    updateStudioPreview();
+  } else {
+    alert(res.error || '이미지 업로드 실패');
+  }
+}
+
+function buildDraftCardObject() {
+  return {
+    card_id: state.myCard?.card_id || '',
+    user_id: state.user.user_id,
+    mission_code: state.mission.mission_code,
+    title: $('card-title').value.trim(),
+    genre_type: $('card-genre').value,
+    age_rating: $('card-age').value,
+    hp_rating: Number($('card-hp').value) || 120,
+    image_url: state.myCard?.image_url || '',
+    skill_1_title: $('skill1-title').value.trim(),
+    skill_1_desc: $('skill1-desc').value.trim(),
+    skill_2_title: $('skill2-title').value.trim(),
+    skill_2_desc: $('skill2-desc').value.trim(),
+    spoiler_shield: $('card-spoiler-shield').checked,
+    draft_text: $('card-draft').value,
+    final_text: $('card-final').value,
+    revision_log: JSON.stringify(state.revisions.filter(r => r.before || r.after)),
+    is_evolved: state.revisions.filter(r => r.before || r.after).length >= 3,
+    is_public: $('card-is-public').checked,
+    likes_count: state.myCard?.likes_count || 0,
+    spoiler_blur: state.myCard?.spoiler_blur || false,
+    author_label: `${state.user.grade}학년 ${state.user.class}반 ${state.user.name}`
+  };
+}
+
+function updateStudioPreview() {
+  $('draft-char-count').textContent = `${$('card-draft').value.length}자`;
+  $('final-char-count').textContent = `${$('card-final').value.length}자`;
+
+  const cardObj = buildDraftCardObject();
+  const evo = getEvolutionTier(cardObj);
+  $('studio-evolution-badge').textContent = `등급: ${evo.label}`;
+
+  const stage = $('studio-card-preview');
+  stage.innerHTML = '';
+  stage.appendChild(createPokemonCardElement(cardObj, { flipOnClick: true }));
+}
+
+async function handleSaveCard(e) {
+  e.preventDefault();
+  const cardObj = buildDraftCardObject();
+  const res = await api.saveCard(cardObj);
+  if (!res.success) {
+    alert(res.error || '저장 실패');
+    return;
+  }
+  await refreshMissionData();
+  if (res.xpDelta > 0) {
+    triggerCriticalEffect(`+${res.xpDelta} XP! 보스 타격!`);
+  } else {
+    alert('카드가 저장되었습니다!');
+  }
+}
+
+function populateClassFilter() {
+  const select = $('filter-class');
+  const classes = [...new Set(state.cards.map(c => {
+    const m = String(c.author_label || '').match(/(\d+학년\s*\d+반)/);
+    return m ? m[1] : null;
+  }).filter(Boolean))];
+  select.innerHTML = '<option value="all">모든 학급</option>' +
+    classes.map(cls => `<option value="${cls}">${cls}</option>`).join('');
+}
+
+function renderExhibition() {
+  const genre = $('filter-genre').value;
+  const cls = $('filter-class').value;
+  const query = $('filter-search').value.trim().toLowerCase();
+
+  let list = state.cards.filter(c => c.is_public === true || c.is_public === 'true');
+
+  if (state.hofFilter === 'evidence') {
+    list = list.filter(c => ['super', 'ultra'].includes(getEvolutionTier(c).code));
+  } else if (state.hofFilter === 'shield') {
+    list = list.filter(c => c.spoiler_shield === true || c.spoiler_shield === 'true');
+  } else if (state.hofFilter === 'popular') {
+    list = [...list].sort((a, b) => (Number(b.likes_count) || 0) - (Number(a.likes_count) || 0));
+  }
+
+  if (genre !== 'all') list = list.filter(c => c.genre_type === genre);
+  if (cls !== 'all') list = list.filter(c => String(c.author_label || '').includes(cls));
+  if (query) {
+    list = list.filter(c =>
+      String(c.title || '').toLowerCase().includes(query) ||
+      String(c.author_label || '').toLowerCase().includes(query)
+    );
+  }
+
+  const grid = $('exhibition-grid');
+  grid.innerHTML = '';
+  if (list.length === 0) {
+    grid.innerHTML = '<p class="hint">조건에 맞는 카드가 없습니다.</p>';
+    return;
+  }
+
+  list.forEach(card => {
+    grid.appendChild(createPokemonCardElement(card, {
+      flipOnClick: false,
+      onOpenDetail: openCardModal
+    }));
+  });
+}
+
+function openCardModal(card) {
+  state.selectedCardId = card.card_id;
+  const stage = $('modal-card-stage');
+  stage.innerHTML = '';
+  stage.appendChild(createPokemonCardElement(card, { flipOnClick: true }));
+
+  $('modal-like-count').textContent = Number(card.likes_count) || 0;
+  $('modal-evo-status').textContent = getEvolutionTier(card).label;
+  $('modal-essay-text').textContent = card.final_text || card.draft_text || '비평문이 아직 작성되지 않았습니다.';
+
+  renderModalComments(card.card_id);
+  $('card-detail-modal').classList.remove('hidden');
+}
+
+function closeCardModal() {
+  $('card-detail-modal').classList.add('hidden');
+  state.selectedCardId = null;
+}
+
+function renderModalComments(cardId) {
+  const list = $('modal-comments-list');
+  const comments = state.comments.filter(cm => cm.card_id === cardId);
+  if (comments.length === 0) {
+    list.innerHTML = '<p class="hint">첫 번째 크리티컬 히트 피드백을 남겨주세요!</p>';
+    return;
+  }
+  list.innerHTML = comments.map(cm => `
+    <div class="comment-item">
+      <strong>${cm.user_name}</strong>
+      <div>⭐ ${cm.star_1}</div>
+      <div>⭐ ${cm.star_2}</div>
+      <div>✨ ${cm.wish_1}</div>
+    </div>
+  `).join('');
+}
+
+async function handleModalLike() {
+  if (!state.selectedCardId) return;
+  const res = await api.toggleLike(state.selectedCardId, state.user.user_id);
+  if (!res.success) return;
+  if (res.alreadyLiked) {
+    alert('이미 "보고 싶어요"를 누른 카드입니다!');
+    return;
+  }
+  $('modal-like-count').textContent = res.likes_count;
+  triggerCriticalEffect('❤️ 보고 싶어요! (+20 XP)');
+  await refreshMissionData();
+  renderExhibition();
+}
+
+async function handleAddFeedback(e) {
+  e.preventDefault();
+  if (!state.selectedCardId) return;
+  const payload = {
+    card_id: state.selectedCardId,
+    mission_code: state.mission.mission_code,
+    user_id: state.user.user_id,
+    user_name: `${state.user.grade}학년 ${state.user.class}반 ${state.user.name}`,
+    type: 'feedback',
+    star_1: $('fb-star1').value.trim(),
+    star_2: $('fb-star2').value.trim(),
+    wish_1: $('fb-wish1').value.trim()
+  };
+  const res = await api.addComment(payload);
+  if (res.success) {
+    $('feedback-form').reset();
+    await refreshMissionData();
+    renderModalComments(state.selectedCardId);
+    triggerCriticalEffect('💬 피드백 완료! (+50 XP)');
+  }
+}
+
+/* 1:1 영업 배틀 */
+function initBattleView() {
+  const publicCards = state.cards.filter(c => c.is_public === true || c.is_public === 'true');
+  const options = publicCards.map(c => `<option value="${c.card_id}">${c.title} (${c.author_label})</option>`).join('');
+  $('battle-my-card').innerHTML = options;
+  $('battle-opponent-card').innerHTML = options;
+  if (publicCards.length > 1) $('battle-opponent-card').selectedIndex = 1;
+  renderBattleArena();
+}
+
+function renderBattleArena() {
+  const leftCard = state.cards.find(c => c.card_id === $('battle-my-card').value);
+  const rightCard = state.cards.find(c => c.card_id === $('battle-opponent-card').value);
+
+  $('battle-left-stage').innerHTML = '';
+  $('battle-right-stage').innerHTML = '';
+  if (leftCard) $('battle-left-stage').appendChild(createPokemonCardElement(leftCard, { flipOnClick: true }));
+  if (rightCard) $('battle-right-stage').appendChild(createPokemonCardElement(rightCard, { flipOnClick: true }));
+}
+
+function startBattleTimer() {
+  if (state.battleTimer) return;
+  state.battleTimer = setInterval(() => {
+    state.battleSeconds--;
+    const m = String(Math.floor(state.battleSeconds / 60)).padStart(2, '0');
+    const s = String(state.battleSeconds % 60).padStart(2, '0');
+    $('battle-timer-display').textContent = `${m}:${s}`;
+    if (state.battleSeconds <= 0) {
+      clearInterval(state.battleTimer);
+      state.battleTimer = null;
+      alert('⏰ 1분 영업 종료! 상대방 카드에 크리티컬 히트를 날려주세요!');
+    }
+  }, 1000);
+}
+
+function resetBattleTimer() {
+  clearInterval(state.battleTimer);
+  state.battleTimer = null;
+  state.battleSeconds = 60;
+  $('battle-timer-display').textContent = '01:00';
+}
+
+async function handleBattleCriticalHit() {
+  const targetId = $('battle-opponent-card').value;
+  const targetCard = state.cards.find(c => c.card_id === targetId);
+  if (!targetCard) return;
+  triggerCriticalEffect('💥 CRITICAL HIT! 💥');
+  await api.toggleLike(targetId, state.user.user_id);
+  await refreshMissionData();
+  openCardModal(targetCard);
+}
+
+/* 관리자 보스 레이드 대시보드 */
+function renderAdminDashboard() {
+  if (!state.raid) return;
+  $('admin-revision-toggle').checked =
+    state.mission.revision_focus_mode === true || state.mission.revision_focus_mode === 'true';
+
+  const maxHp = Number(state.raid.boss_max_hp) || 3000;
+  const curHp = Number(state.raid.boss_current_hp) || 0;
+  const pct = Math.max(0, Math.min(100, (curHp / maxHp) * 100));
+
+  $('boss-name').textContent = state.raid.boss_name;
+  $('boss-hp-text').textContent = `${curHp} / ${maxHp} HP`;
+  $('boss-hp-bar-fill').style.width = `${pct}%`;
+
+  // 반별 통계 차트
+  const classCounts = {};
+  state.cards.forEach(c => {
+    const m = String(c.author_label || '').match(/(\d+학년\s*\d+반)/);
+    const key = m ? m[1] : '기타';
+    classCounts[key] = (classCounts[key] || 0) + 1;
+  });
+
+  const ctx = $('admin-class-chart').getContext('2d');
+  if (state.adminChart) state.adminChart.destroy();
+  if (window.Chart) {
+    state.adminChart = new window.Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: Object.keys(classCounts),
+        datasets: [{
+          label: '등록된 카드 수',
+          data: Object.values(classCounts),
+          backgroundColor: '#3b82f6',
+          borderRadius: 8
+        }]
+      },
+      options: {
+        plugins: { legend: { labels: { color: '#f8fafc' } } },
+        scales: {
+          x: { ticks: { color: '#cbd5e1' } },
+          y: { beginAtZero: true, ticks: { stepSize: 1, color: '#cbd5e1' } }
+        }
+      }
+    });
+  }
+
+  // 카드 관리
+  const modList = $('admin-card-moderation');
+  modList.innerHTML = state.cards.map(c => `
+    <div class="mod-item">
+      <span><strong>${c.title}</strong> (${c.author_label})</span>
+      <div class="mod-btns">
+        <button class="btn-outline-sm" data-blur="${c.card_id}">${c.spoiler_blur ? '블러 해제' : '스포 블러'}</button>
+        <button class="btn-outline-sm" data-pub="${c.card_id}">${c.is_public ? '숨기기' : '공개하기'}</button>
+      </div>
+    </div>
+  `).join('');
+
+  modList.querySelectorAll('[data-blur]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const card = state.cards.find(c => c.card_id === btn.dataset.blur);
+      await api.moderateCard(card.card_id, { spoiler_blur: !card.spoiler_blur });
+      await refreshMissionData();
+      renderAdminDashboard();
+    });
+  });
+  modList.querySelectorAll('[data-pub]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const card = state.cards.find(c => c.card_id === btn.dataset.pub);
+      await api.moderateCard(card.card_id, { is_public: !card.is_public });
+      await refreshMissionData();
+      renderAdminDashboard();
+    });
+  });
+
+  // 학생별 XP 테이블
+  $('admin-student-tbody').innerHTML = state.users
+    .filter(u => u.role !== 'teacher')
+    .map(u => {
+      const card = state.cards.find(c => c.user_id === u.user_id);
+      const evo = card ? getEvolutionTier(card).label : '-';
+      let revCount = 0;
+      try { revCount = card?.revision_log ? JSON.parse(card.revision_log).length : 0; } catch {}
+      return `
+        <tr>
+          <td>${u.grade}학년 ${u.class}반 ${u.number}번 ${u.name}</td>
+          <td>${card?.title || '미작성'}</td>
+          <td>${evo}</td>
+          <td>${revCount}곳</td>
+          <td>${card?.likes_count || 0}</td>
+          <td><strong>${u.xp || 0} XP</strong></td>
+        </tr>
+      `;
+    }).join('');
+}
+
+async function handleToggleRevisionMode(e) {
+  await api.toggleRevisionMode(state.mission.mission_code, e.target.checked);
+  await refreshMissionData();
+  alert(e.target.checked ? '🔒 M7 고쳐쓰기 집중 모드가 켜졌습니다!' : '🔓 고쳐쓰기 집중 모드가 해제되었습니다.');
+}
+
+async function handleCreateNewMission() {
+  const title = prompt('새 미션 제목을 입력하세요:', '숨은 명작 발굴단 2차시');
+  if (!title) return;
+  const res = await api.createMission({ title, target_boss_hp: 3000 });
+  if (res.success) {
+    alert(`새 미션이 개설되었습니다!\n미션 코드: ${res.mission.mission_code}`);
+  }
+}
+
+function triggerCriticalEffect(text) {
+  const overlay = $('critical-overlay');
+  overlay.querySelector('.critical-burst').textContent = text;
+  overlay.classList.remove('hidden');
+  setTimeout(() => overlay.classList.add('hidden'), 950);
+}
+
+document.addEventListener('DOMContentLoaded', init);
