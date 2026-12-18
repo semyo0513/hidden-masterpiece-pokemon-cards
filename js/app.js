@@ -20,16 +20,24 @@ const state = {
 const $ = id => document.getElementById(id);
 
 function init() {
-  $('gas-url-input').value = getGasUrl();
   updateModeIndicator();
 
-  $('btn-save-gas-url').addEventListener('click', () => {
-    setGasUrl($('gas-url-input').value);
-    updateModeIndicator();
-    alert(isLiveMode() ? 'GAS 웹 앱 URL이 저장되었습니다.' : '로컬 데모 모드로 전환되었습니다.');
+  $('tab-student-login').addEventListener('click', () => {
+    $('tab-student-login').classList.add('active');
+    $('tab-teacher-login').classList.remove('active');
+    $('login-form').classList.remove('hidden');
+    $('teacher-login-form').classList.add('hidden');
   });
 
-  $('login-form').addEventListener('submit', handleLogin);
+  $('tab-teacher-login').addEventListener('click', () => {
+    $('tab-teacher-login').classList.add('active');
+    $('tab-student-login').classList.remove('active');
+    $('teacher-login-form').classList.remove('hidden');
+    $('login-form').classList.add('hidden');
+  });
+
+  $('login-form').addEventListener('submit', handleStudentLogin);
+  $('teacher-login-form').addEventListener('submit', handleTeacherLogin);
   $('btn-logout').addEventListener('click', handleLogout);
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -90,17 +98,31 @@ function updateModeIndicator() {
   }
 }
 
-async function handleLogin(e) {
+async function handleStudentLogin(e) {
   e.preventDefault();
-  const payload = {
+  await performLogin({
     mission_code: $('login-mission-code').value.trim(),
     grade: $('login-grade').value,
     class: $('login-class').value,
     number: $('login-number').value,
     name: $('login-name').value.trim(),
-    role: $('login-role').value
-  };
+    role: 'student'
+  });
+}
 
+async function handleTeacherLogin(e) {
+  e.preventDefault();
+  await performLogin({
+    mission_code: $('teacher-mission-code').value.trim(),
+    grade: '0',
+    class: '0',
+    number: '0',
+    name: $('teacher-name').value.trim(),
+    role: 'teacher'
+  });
+}
+
+async function performLogin(payload) {
   const res = await api.loginOrRegister(payload);
   if (!res.success) {
     alert(res.error || '로그인에 실패했습니다.');
@@ -113,7 +135,9 @@ async function handleLogin(e) {
   $('view-login').classList.add('hidden');
   $('app-header').classList.remove('hidden');
   $('header-mission-badge').textContent = `미션: ${state.mission.mission_code}`;
-  $('header-user-info').textContent = `${state.user.grade}학년 ${state.user.class}반 ${state.user.name}`;
+  $('header-user-info').textContent = state.user.role === 'teacher'
+    ? `👨‍🏫 ${state.user.name} 교사`
+    : `${state.user.grade}학년 ${state.user.class}반 ${state.user.name}`;
   $('nav-admin-btn').classList.toggle('hidden', state.user.role !== 'teacher');
 
   await refreshMissionData();

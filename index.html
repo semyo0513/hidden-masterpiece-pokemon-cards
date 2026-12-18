@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>숨은 명작 발굴단 | 포켓몬 카드 스타일 디지털 전시관</title>
+  <title>모두의 카드 배틀 | 포켓몬 카드 스타일 디지털 전시관</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet" />
@@ -18,7 +18,7 @@
       <div class="brand">
         <span class="brand-icon">🃏</span>
         <div>
-          <h1>숨은 명작 발굴단</h1>
+          <h1>모두의 카드 배틀</h1>
           <span id="header-mission-badge" class="mission-badge">미션: -</span>
         </div>
       </div>
@@ -45,16 +45,21 @@
       <div class="login-wrapper">
         <div class="login-card">
           <div class="login-hero">
-            <span class="hero-badge">삼현여자중학교 국어과 프로젝트</span>
-            <h2>🃏 숨은 명작 발굴단</h2>
-            <p>나만 아는 명작을 포켓몬 카드로 진화시키고,<br />학급 보스 <strong>'지루함의 마왕'</strong>을 함께 물리치자!</p>
+            <span class="hero-badge">모두의 카드 배틀</span>
+            <h2>🃏 모두의 카드 배틀</h2>
+            <p>나만 아는 작품을 포켓몬 카드로 진화시키고,<br />학급 보스 <strong>'지루함의 마왕'</strong>을 함께 물리치자!</p>
           </div>
 
+          <div class="login-role-tabs">
+            <button type="button" id="tab-student-login" class="role-tab active">🎒 학생 입장</button>
+            <button type="button" id="tab-teacher-login" class="role-tab">👨‍🏫 교사(관리자) 회원가입/입장</button>
+          </div>
+
+          <!-- 학생 로그인 폼 -->
           <form id="login-form" class="login-form">
             <div class="form-group">
               <label for="login-mission-code">미션 코드</label>
-              <input type="text" id="login-mission-code" value="SAMHYUN2026" placeholder="예: SAMHYUN2026" required />
-              <small class="hint">데모 체험용 코드: <code>SAMHYUN2026</code></small>
+              <input type="text" id="login-mission-code" value="SAMHYUN2026" placeholder="선생님이 안내한 미션 코드" required />
             </div>
 
             <div class="form-row-3">
@@ -76,33 +81,26 @@
               </div>
             </div>
 
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="login-name">이름</label>
-                <input type="text" id="login-name" placeholder="예: 홍길동" required />
-              </div>
-              <div class="form-group">
-                <label for="login-role">역할</label>
-                <select id="login-role">
-                  <option value="student" selected>학생 (발굴단원)</option>
-                  <option value="teacher">교사 (관리자)</option>
-                </select>
-              </div>
+            <div class="form-group">
+              <label for="login-name">이름</label>
+              <input type="text" id="login-name" placeholder="예: 홍길동" required />
             </div>
 
             <button type="submit" class="btn-primary btn-lg">전시관 입장하기 🚀</button>
           </form>
 
-          <details class="gas-config-box">
-            <summary>⚙️ Google Apps Script 백엔드 연동 설정 (선택)</summary>
-            <div class="gas-config-inner">
-              <p>GAS 웹 앱 URL을 입력하면 Google Sheets/Drive와 실시간 연동됩니다. 비워두면 브라우저 로컬 데모 모드로 동작합니다.</p>
-              <div class="form-row-inline">
-                <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" />
-                <button type="button" id="btn-save-gas-url" class="btn-secondary">저장</button>
-              </div>
+          <!-- 교사 별도 회원가입/입장 폼 -->
+          <form id="teacher-login-form" class="login-form hidden">
+            <div class="form-group">
+              <label for="teacher-mission-code">미션 코드</label>
+              <input type="text" id="teacher-mission-code" value="SAMHYUN2026" placeholder="관리할 미션 코드" required />
             </div>
-          </details>
+            <div class="form-group">
+              <label for="teacher-name">교사 이름</label>
+              <input type="text" id="teacher-name" placeholder="예: 김선생" required />
+            </div>
+            <button type="submit" class="btn-primary btn-lg">교사(관리자)로 입장하기 🐉</button>
+          </form>
         </div>
       </div>
     </section>
@@ -408,6 +406,10 @@
   <div id="critical-overlay" class="critical-overlay hidden">
     <div class="critical-burst">💥 CRITICAL HIT! 💥</div>
   </div>
+
+  <footer class="app-footer">
+    ⓒ 2026. 창순기획 Co. All rights reserved.
+  </footer>
 
   <script type="module" src="js/app.js"></script>
 </body>
