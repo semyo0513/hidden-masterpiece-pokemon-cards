@@ -224,6 +224,53 @@ export const api = {
     return { success: true, user, mission };
   },
 
+  async teacherRegister(payload) {
+    if (isLiveMode()) return callGasPost({ action: 'teacherRegister', ...payload });
+
+    const db = initDemoDb();
+    const exists = db.users.find(u => u.role === 'teacher' && u.email === payload.email);
+    if (exists) return { success: false, error: '이미 등록된 이메일입니다. 로그인해 주세요.' };
+
+    const missionRes = await this.createMission({
+      title: `${payload.school ? payload.school + ' ' : ''}모두의 카드 배틀`,
+      target_boss_hp: 3000,
+      boss_name: '지루함의 마왕'
+    });
+    const db2 = initDemoDb();
+    const user = {
+      user_id: 'T_' + Math.random().toString(36).slice(2, 9),
+      mission_code: missionRes.mission.mission_code,
+      grade: '0',
+      class: '0',
+      number: '0',
+      name: payload.name,
+      role: 'teacher',
+      xp: 0,
+      badges: '[]',
+      school: payload.school || '',
+      email: payload.email,
+      password: payload.password,
+      created_at: new Date().toISOString()
+    };
+    db2.users.push(user);
+    saveDemoDb(db2);
+    return { success: true, user, mission: missionRes.mission };
+  },
+
+  async teacherLogin(payload) {
+    if (isLiveMode()) return callGasPost({ action: 'teacherLogin', ...payload });
+
+    const db = initDemoDb();
+    const user = db.users.find(u =>
+      u.role === 'teacher' &&
+      u.email === payload.email &&
+      String(u.password) === String(payload.password)
+    );
+    if (!user) return { success: false, error: '이메일 또는 비밀번호가 올바르지 않습니다.' };
+    const mission = db.missions.find(m => m.mission_code === user.mission_code) || db.missions[0];
+    return { success: true, user, mission };
+  },
+
   async getMissionData(missionCode) {
     if (isLiveMode()) return callGasGet({ action: 'getMissionData', mission_code: missionCode });
 

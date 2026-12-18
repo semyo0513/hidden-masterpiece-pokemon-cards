@@ -26,18 +26,29 @@ function init() {
     $('tab-student-login').classList.add('active');
     $('tab-teacher-login').classList.remove('active');
     $('login-form').classList.remove('hidden');
-    $('teacher-login-form').classList.add('hidden');
+    $('teacher-auth-box').classList.add('hidden');
   });
 
   $('tab-teacher-login').addEventListener('click', () => {
     $('tab-teacher-login').classList.add('active');
     $('tab-student-login').classList.remove('active');
-    $('teacher-login-form').classList.remove('hidden');
+    $('teacher-auth-box').classList.remove('hidden');
     $('login-form').classList.add('hidden');
+  });
+
+  $('btn-show-teacher-register').addEventListener('click', () => {
+    $('teacher-login-form').classList.add('hidden');
+    $('teacher-register-form').classList.remove('hidden');
+  });
+
+  $('btn-show-teacher-login').addEventListener('click', () => {
+    $('teacher-register-form').classList.add('hidden');
+    $('teacher-login-form').classList.remove('hidden');
   });
 
   $('login-form').addEventListener('submit', handleStudentLogin);
   $('teacher-login-form').addEventListener('submit', handleTeacherLogin);
+  $('teacher-register-form').addEventListener('submit', handleTeacherRegister);
   $('btn-logout').addEventListener('click', handleLogout);
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -112,14 +123,31 @@ async function handleStudentLogin(e) {
 
 async function handleTeacherLogin(e) {
   e.preventDefault();
-  await performLogin({
-    mission_code: $('teacher-mission-code').value.trim(),
-    grade: '0',
-    class: '0',
-    number: '0',
-    name: $('teacher-name').value.trim(),
-    role: 'teacher'
+  const res = await api.teacherLogin({
+    email: $('teacher-login-email').value.trim(),
+    password: $('teacher-login-password').value
   });
+  if (!res.success) {
+    alert(res.error || '교사 로그인에 실패했습니다.');
+    return;
+  }
+  await completeLogin(res.user, res.mission);
+}
+
+async function handleTeacherRegister(e) {
+  e.preventDefault();
+  const res = await api.teacherRegister({
+    school: $('teacher-reg-school').value.trim(),
+    name: $('teacher-reg-name').value.trim(),
+    email: $('teacher-reg-email').value.trim(),
+    password: $('teacher-reg-password').value
+  });
+  if (!res.success) {
+    alert(res.error || '교사 회원가입에 실패했습니다.');
+    return;
+  }
+  alert(`회원가입 완료!\n학생들에게 배포할 미션 코드는 [${res.mission.mission_code}] 입니다.`);
+  await completeLogin(res.user, res.mission);
 }
 
 async function performLogin(payload) {
@@ -128,9 +156,12 @@ async function performLogin(payload) {
     alert(res.error || '로그인에 실패했습니다.');
     return;
   }
+  await completeLogin(res.user, res.mission);
+}
 
-  state.user = res.user;
-  state.mission = res.mission;
+async function completeLogin(user, mission) {
+  state.user = user;
+  state.mission = mission;
 
   $('view-login').classList.add('hidden');
   $('app-header').classList.remove('hidden');
@@ -481,6 +512,7 @@ async function handleBattleCriticalHit() {
 
 /* 관리자 보스 레이드 대시보드 */
 function renderAdminDashboard() {
+  $('admin-mission-code-display').textContent = state.mission?.mission_code || '-';
   if (!state.raid) return;
   $('admin-revision-toggle').checked =
     state.mission.revision_focus_mode === true || state.mission.revision_focus_mode === 'true';

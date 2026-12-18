@@ -22,7 +22,7 @@ const SHEETS = {
 
 const HEADERS = {
   Missions: ['mission_code', 'title', 'target_boss_hp', 'status', 'revision_focus_mode', 'created_at'],
-  Users: ['user_id', 'mission_code', 'grade', 'class', 'number', 'name', 'role', 'xp', 'badges', 'created_at'],
+  Users: ['user_id', 'mission_code', 'grade', 'class', 'number', 'name', 'role', 'xp', 'badges', 'school', 'email', 'password', 'created_at'],
   Cards: [
     'card_id', 'user_id', 'mission_code', 'title', 'genre_type', 'age_rating',
     'hp_rating', 'image_url', 'skill_1_title', 'skill_1_desc', 'skill_2_title', 'skill_2_desc',
@@ -73,6 +73,10 @@ function doPost(e) {
     switch (action) {
       case 'loginOrRegister':
         return jsonResponse(loginOrRegister(body));
+      case 'teacherRegister':
+        return jsonResponse(teacherRegister(body));
+      case 'teacherLogin':
+        return jsonResponse(teacherLogin(body));
       case 'createMission':
         return jsonResponse(createMission(body));
       case 'toggleRevisionMode':
@@ -211,6 +215,65 @@ function loginOrRegister(body) {
     };
     appendObject(SHEETS.USERS, user);
   }
+  return { success: true, user, mission };
+}
+
+function teacherRegister(body) {
+  const users = getSheetObjects(SHEETS.USERS);
+  const exists = users.find(u => u.role === 'teacher' && u.email === body.email);
+  if (exists) {
+    return { success: false, error: '이미 등록된 이메일입니다. 로그인해 주세요.' };
+  }
+
+  const missionRes = createMission({
+    title: (body.school ? body.school + ' ' : '') + '모두의 카드 배틀',
+    target_boss_hp: 3000,
+    boss_name: '지루함의 마왕'
+  });
+
+  const user = {
+    user_id: 'T_' + Utilities.getUuid().slice(0, 8),
+    mission_code: missionRes.mission.mission_code,
+    grade: 0,
+    class: 0,
+    number: 0,
+    name: body.name,
+    role: 'teacher',
+    xp: 0,
+    badges: '[]',
+    school: body.school || '',
+    email: body.email,
+    password: body.password,
+    created_at: new Date().toISOString()
+  };
+  appendObject(SHEETS.USERS, user);
+
+  return { success: true, user, mission: missionRes.mission };
+}
+
+function teacherLogin(body) {
+  const users = getSheetObjects(SHEETS.USERS);
+  const user = users.find(u =>
+    u.role === 'teacher' &&
+    u.email === body.email &&
+    String(u.password) === String(body.password)
+  );
+  if (!user) {
+    return { success: false, error: '이메일 또는 비밀번호가 올바르지 않습니다.' };
+  }
+
+  const missions = getSheetObjects(SHEETS.MISSIONS);
+  let mission = missions.find(m => m.mission_code === user.mission_code);
+  if (!mission) {
+    const missionRes = createMission({
+      mission_code: user.mission_code,
+      title: (user.school ? user.school + ' ' : '') + '모두의 카드 배틀',
+      target_boss_hp: 3000,
+      boss_name: '지루함의 마왕'
+    });
+    mission = missionRes.mission;
+  }
+
   return { success: true, user, mission };
 }
 

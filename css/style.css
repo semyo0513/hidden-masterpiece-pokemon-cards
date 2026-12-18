@@ -243,6 +243,8 @@ body {
 
 input[type="text"],
 input[type="number"],
+input[type="email"],
+input[type="password"],
 input[type="url"],
 input[type="search"],
 select,
@@ -906,4 +908,20 @@ legend {
   font-size: 0.82rem;
   color: var(--text-muted);
   border-top: 1px solid var(--border);
+}
+
+.mission-code-banner {
+  margin-top: 6px;
+  display: inline-block;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid var(--primary);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+
+.mission-code-banner strong {
+  color: #fde047;
+  font-size: 1.05rem;
+  letter-spacing: 1px;
 }
