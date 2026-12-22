@@ -87,12 +87,10 @@ function init() {
     $(id).addEventListener('input', renderExhibition);
   });
 
-  // 1:1 영업 배틀
+  // 1:1 비대면 비평 배틀
   $('battle-my-card').addEventListener('change', renderBattleArena);
   $('battle-opponent-card').addEventListener('change', renderBattleArena);
-  $('btn-battle-start').addEventListener('click', startBattleTimer);
-  $('btn-battle-reset').addEventListener('click', resetBattleTimer);
-  $('btn-critical-hit').addEventListener('click', handleBattleCriticalHit);
+  $('btn-async-battle').addEventListener('click', handleAsyncBattle);
 
   // 관리자 대시보드
   $('admin-revision-toggle').addEventListener('change', handleToggleRevisionMode);
@@ -474,13 +472,19 @@ async function handleAddFeedback(e) {
   }
 }
 
-/* 1:1 영업 배틀 */
+/* 1:1 비대면 비평 배틀 (하트 쟁탈전) */
 function initBattleView() {
   const publicCards = state.cards.filter(c => c.is_public === true || c.is_public === 'true');
-  const options = publicCards.map(c => `<option value="${c.card_id}">${c.title} (${c.author_label})</option>`).join('');
+  const options = publicCards.map(c => `<option value="${c.card_id}">${c.title} (${c.author_label}) · ❤️${c.likes_count || 0}</option>`).join('');
   $('battle-my-card').innerHTML = options;
   $('battle-opponent-card').innerHTML = options;
-  if (publicCards.length > 1) $('battle-opponent-card').selectedIndex = 1;
+
+  const myIdx = publicCards.findIndex(c => c.user_id === state.user?.user_id);
+  if (myIdx >= 0) $('battle-my-card').selectedIndex = myIdx;
+  if (publicCards.length > 1) {
+    $('battle-opponent-card').selectedIndex = myIdx === 0 ? 1 : 0;
+  }
+  $('battle-result-box').classList.add('hidden');
   renderBattleArena();
 }
 
@@ -494,36 +498,109 @@ function renderBattleArena() {
   if (rightCard) $('battle-right-stage').appendChild(createPokemonCardElement(rightCard, { flipOnClick: true }));
 }
 
-function startBattleTimer() {
-  if (state.battleTimer) return;
-  state.battleTimer = setInterval(() => {
-    state.battleSeconds--;
-    const m = String(Math.floor(state.battleSeconds / 60)).padStart(2, '0');
-    const s = String(state.battleSeconds % 60).padStart(2, '0');
-    $('battle-timer-display').textContent = `${m}:${s}`;
-    if (state.battleSeconds <= 0) {
-      clearInterval(state.battleTimer);
-      state.battleTimer = null;
-      alert('⏰ 1분 영업 종료! 상대방 카드에 크리티컬 히트를 날려주세요!');
+function evaluateCardPower(card) {
+  const essay = (card.final_text || card.draft_text || '').trim();
+  const essayScore = Math.min(40, Math.round((essay.length / 600) * 40));
+
+  let skillScore = 0;
+  if (card.skill_1_title) skillScore += 6;
+  if (card.skill_1_desc && card.skill_1_desc.length >= 10) skillScore += 7;
+  if (card.skill_2_title) skillScore += 6;
+  if (card.skill_2_desc && card.skill_2_desc.length >= 10) skillScore += 6;
+
+  let revisions = [];
+  try {
+    revisions = typeof card.revision_log === 'string'
+      ? JSON.parse(card.revision_log || '[]')
+      : (card.revision_log || []);
+  } catch {
+    revisions = [];
+  }
+  const revisionScore = Math.min(25, revisions.length * 8 + (revisions.length >= 3 ? 1 : 0));
+
+  let activityScore = 0;
+  if (card.spoiler_shield === true || card.spoiler_shield === 'true') activityScore += 5;
+  if (card.image_url) activityScore += 5;
+
+  const total = essayScore + skillScore + revisionScore + activityScore;
+  return { total, essayScore, skillScore, revisionScore, activityScore };
+}
+
+async function handleAsyncBattle() {
+  const myId = $('battle-my-card').value;
+  const oppId = $('battle-opponent-card').value;
+  if (!myId || !oppId || myId === oppId) {
+    alert('서로 다른 두 카드를 선택해 주세요!');
+    return;
+  }
+
+  const myCard = state.cards.find(c => c.card_id === myId);
+  const oppCard = state.cards.find(c => c.card_id === oppId);
+  if (!myCard || !oppCard) return;
+
+  const myEval = evaluateCardPower(myCard);
+  const oppEval = evaluateCardPower(oppCard);
+  const diff = myEval.total - oppEval.total;
+
+  let winnerId = null;
+  let loserId = null;
+  let stealAmount = 0;
+  let headline = '';
+
+  if (diff > 0) {
+    winnerId = myCard.card_id;
+    loserId = oppCard.card_id;
+    stealAmount = diff >= 20 ? 2 : 1;
+    headline = `🏆 승리! 상대방의 ❤️ 하트 ${stealAmount}개 쟁탈 시도!`;
+  } else if (diff < 0) {
+    winnerId = oppCard.card_id;
+    loserId = myCard.card_id;
+    stealAmount = 1;
+    headline = `💦 패배... 내 ❤️ 하트를 1개 빼앗겼습니다.`;
+  } else {
+    headline = `🤝 무승부! 비평 전투력이 동일하여 하트 이동이 없습니다.`;
+  }
+
+  let stolen = 0;
+  if (stealAmount > 0 && winnerId && loserId) {
+    const res = await withLoading('비평문 평가 및 하트 쟁탈전 진행 중...', async () => {
+      const battleRes = await api.battleCards(winnerId, loserId, stealAmount);
+      if (battleRes.success) await refreshMissionData();
+      return battleRes;
+    });
+    if (!res.success) {
+      alert(res.error || '배틀 처리 중 오류가 발생했습니다.');
+      return;
     }
-  }, 1000);
-}
+    stolen = res.stolen;
+    if (diff > 0) {
+      triggerCriticalEffect(stolen > 0 ? `❤️ 하트 ${stolen}개 쟁탈 성공!` : '🏆 승리! (상대 하트 0개)');
+    }
+  }
 
-function resetBattleTimer() {
-  clearInterval(state.battleTimer);
-  state.battleTimer = null;
-  state.battleSeconds = 60;
-  $('battle-timer-display').textContent = '01:00';
-}
-
-async function handleBattleCriticalHit() {
-  const targetId = $('battle-opponent-card').value;
-  const targetCard = state.cards.find(c => c.card_id === targetId);
-  if (!targetCard) return;
-  triggerCriticalEffect('💥 CRITICAL HIT! 💥');
-  await api.toggleLike(targetId, state.user.user_id);
-  await refreshMissionData();
-  openCardModal(targetCard);
+  const box = $('battle-result-box');
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <h3>${headline} ${stealAmount > 0 ? `(실제 이동: ❤️ ${stolen}개)` : ''}</h3>
+    <div class="battle-score-grid">
+      <div class="battle-score-card">
+        <strong>내 카드: ${myCard.title} (${myEval.total}점)</strong>
+        <div>• 비평문 분량·질: ${myEval.essayScore}/40점</div>
+        <div>• 평가 기준·근거: ${myEval.skillScore}/25점</div>
+        <div>• 고쳐쓰기 활동: ${myEval.revisionScore}/25점</div>
+        <div>• 스포 방어막·이미지: ${myEval.activityScore}/10점</div>
+      </div>
+      <div class="battle-score-card">
+        <strong>상대 카드: ${oppCard.title} (${oppEval.total}점)</strong>
+        <div>• 비평문 분량·질: ${oppEval.essayScore}/40점</div>
+        <div>• 평가 기준·근거: ${oppEval.skillScore}/25점</div>
+        <div>• 고쳐쓰기 활동: ${oppEval.revisionScore}/25점</div>
+        <div>• 스포 방어막·이미지: ${oppEval.activityScore}/10점</div>
+      </div>
+    </div>
+  `;
+  initBattleView();
+  $('battle-result-box').classList.remove('hidden');
 }
 
 /* 관리자 보스 레이드 대시보드 */

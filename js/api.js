@@ -424,5 +424,30 @@ export const api = {
       saveDemoDb(db);
     }
     return { success: true, card };
+  },
+
+  async battleCards(winnerCardId, loserCardId, stealAmount) {
+    if (isLiveMode()) {
+      return callGasPost({
+        action: 'battleCards',
+        winner_card_id: winnerCardId,
+        loser_card_id: loserCardId,
+        steal_amount: stealAmount
+      });
+    }
+
+    const db = initDemoDb();
+    const winner = db.cards.find(c => c.card_id === winnerCardId);
+    const loser = db.cards.find(c => c.card_id === loserCardId);
+    if (!winner || !loser) return { success: false, error: '카드를 찾을 수 없습니다.' };
+
+    const loserLikes = Number(loser.likes_count) || 0;
+    const stolen = Math.min(loserLikes, Math.max(0, Number(stealAmount) || 0));
+    if (stolen > 0) {
+      loser.likes_count = loserLikes - stolen;
+      winner.likes_count = (Number(winner.likes_count) || 0) + stolen;
+      saveDemoDb(db);
+    }
+    return { success: true, stolen, winner_likes: winner.likes_count, loser_likes: loser.likes_count };
   }
 };

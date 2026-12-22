@@ -91,6 +91,8 @@ function doPost(e) {
         return jsonResponse(addComment(body));
       case 'moderateCard':
         return jsonResponse(moderateCard(body));
+      case 'battleCards':
+        return jsonResponse(battleCards(body));
       default:
         return jsonResponse({ success: false, error: 'Unknown action: ' + action });
     }
@@ -383,6 +385,24 @@ function moderateCard(body) {
   if (body.spoiler_blur !== undefined) card.spoiler_blur = body.spoiler_blur;
   updateRowByIndex(SHEETS.CARDS, card._rowIndex, card);
   return { success: true, card };
+}
+
+function battleCards(body) {
+  const cards = getSheetObjects(SHEETS.CARDS);
+  const winner = cards.find(c => c.card_id === body.winner_card_id);
+  const loser = cards.find(c => c.card_id === body.loser_card_id);
+  if (!winner || !loser) return { success: false, error: '배틀할 카드를 찾을 수 없습니다.' };
+
+  const loserLikes = Number(loser.likes_count) || 0;
+  const steal = Math.min(loserLikes, Math.max(0, Number(body.steal_amount) || 0));
+
+  if (steal > 0) {
+    loser.likes_count = loserLikes - steal;
+    winner.likes_count = (Number(winner.likes_count) || 0) + steal;
+    updateRowByIndex(SHEETS.CARDS, loser._rowIndex, loser);
+    updateRowByIndex(SHEETS.CARDS, winner._rowIndex, winner);
+  }
+  return { success: true, stolen: steal, winner_likes: winner.likes_count, loser_likes: loser.likes_count };
 }
 
 function addXpAndDamageBoss(missionCode, userId, amount) {

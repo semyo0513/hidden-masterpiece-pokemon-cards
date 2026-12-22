@@ -291,27 +291,24 @@
       <div id="exhibition-grid" class="exhibition-grid"></div>
     </section>
 
-    <!-- 4. 1:1 영업 배틀 뷰 -->
+    <!-- 4. 1:1 비대면 비평 배틀 뷰 -->
     <section id="view-battle" class="view-section hidden">
       <div class="battle-header">
-        <h2>⚔️ 1:1 비평 설득 배틀 (M9 박람회)</h2>
-        <p>서로의 카드를 띄워놓고 1분간 작품을 영업하세요! 가장 꽂힌 근거에 <strong>크리티컬 히트</strong>를 날려주세요.</p>
+        <h2>⚔️ 1:1 비대면 비평 배틀 (하트 쟁탈전)</h2>
+        <p>비평문의 질(분량·근거)과 활동 수행(고쳐쓰기·스포 방어막)을 자동 평가하여, 승리 시 상대방의 ❤️ 하트를 빼앗아옵니다!</p>
       </div>
 
       <div class="battle-controls">
         <div class="battle-selector">
-          <label>내 카드</label>
+          <label>내 카드 (도전자)</label>
           <select id="battle-my-card"></select>
         </div>
         <div class="battle-timer-box">
-          <span id="battle-timer-display" class="timer-display">01:00</span>
-          <div class="timer-btns">
-            <button id="btn-battle-start" class="btn-primary btn-sm">▶ 1분 영업 시작</button>
-            <button id="btn-battle-reset" class="btn-outline-sm">↺ 리셋</button>
-          </div>
+          <span class="timer-display" style="font-size:1.1rem;">비실시간 자동 판정</span>
+          <small class="hint">비평문 질 + 활동 수행 점수 비교</small>
         </div>
         <div class="battle-selector">
-          <label>상대방 카드</label>
+          <label>상대방 카드 (방어자)</label>
           <select id="battle-opponent-card"></select>
         </div>
       </div>
@@ -323,8 +320,10 @@
       </div>
 
       <div class="battle-action-bar">
-        <button id="btn-critical-hit" class="btn-critical">💥 상대 카드에 크리티컬 히트! (좋아요 + 피드백)</button>
+        <button id="btn-async-battle" class="btn-critical">⚔️ 비평력 배틀 실행! (하트 쟁탈)</button>
       </div>
+
+      <div id="battle-result-box" class="battle-result-box hidden"></div>
     </section>
 
     <!-- 5. 관리자 보스 레이드 대시보드 (교사용) -->
