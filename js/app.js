@@ -58,6 +58,7 @@ function init() {
   });
 
   $('login-form').addEventListener('submit', handleStudentLogin);
+  $('btn-find-name').addEventListener('click', handleFindStudentName);
   $('teacher-login-form').addEventListener('submit', handleTeacherLogin);
   $('teacher-register-form').addEventListener('submit', handleTeacherRegister);
   $('btn-logout').addEventListener('click', handleLogout);
@@ -67,7 +68,8 @@ function init() {
   });
 
   // 스튜디오 이벤트
-  $('card-form').addEventListener('submit', handleSaveCard);
+  $('card-form').addEventListener('submit', e => handleSaveCard(e, null));
+  $('btn-save-draft').addEventListener('click', e => handleSaveCard(e, false));
   $('btn-add-revision').addEventListener('click', () => addRevisionRow());
   $('card-image-file').addEventListener('change', handleImageUpload);
   ['card-title', 'card-genre', 'card-hp', 'card-age', 'card-spoiler-shield',
@@ -115,6 +117,25 @@ function updateModeIndicator() {
   } else {
     pill.textContent = '🟡 로컬 데모 모드';
     pill.classList.remove('live');
+  }
+}
+
+async function handleFindStudentName() {
+  const missionCode = $('login-mission-code').value.trim();
+  const grade = $('login-grade').value;
+  const cls = $('login-class').value;
+  const number = $('login-number').value;
+  if (!missionCode || !cls || !number) {
+    alert('미션 코드, 학년, 반, 번호를 먼저 입력하세요.');
+    return;
+  }
+  const res = await withLoading('학생 이름을 찾는 중입니다...', () =>
+    api.findStudentName(missionCode, grade, cls, number)
+  );
+  if (res.success) {
+    $('login-name').value = res.name;
+  } else {
+    alert(res.error || '등록된 이름을 찾지 못했습니다.');
   }
 }
 
@@ -332,10 +353,18 @@ function updateStudioPreview() {
   stage.appendChild(createPokemonCardElement(cardObj, { flipOnClick: true }));
 }
 
-async function handleSaveCard(e) {
+async function handleSaveCard(e, forcePublic = null) {
   e.preventDefault();
   const cardObj = buildDraftCardObject();
-  const res = await withLoading('카드를 저장하고 진화 상태를 확인하는 중입니다...', async () => {
+  if (forcePublic === false) {
+    cardObj.is_public = false;
+    $('card-is-public').checked = false;
+  }
+  const msg = forcePublic === false
+    ? '카드를 임시저장하는 중입니다...'
+    : '카드를 저장하고 진화 상태를 확인하는 중입니다...';
+
+  const res = await withLoading(msg, async () => {
     const saveRes = await api.saveCard(cardObj);
     if (saveRes.success) await refreshMissionData();
     return saveRes;
@@ -344,7 +373,9 @@ async function handleSaveCard(e) {
     alert(res.error || '저장 실패');
     return;
   }
-  if (res.xpDelta > 0) {
+  if (forcePublic === false) {
+    alert('📝 임시저장 완료! 나중에 같은 학번과 이름으로 다시 로그인하면 이어서 수정할 수 있습니다.');
+  } else if (res.xpDelta > 0) {
     triggerCriticalEffect(`+${res.xpDelta} XP! 보스 타격!`);
   } else {
     alert('카드가 저장되었습니다!');

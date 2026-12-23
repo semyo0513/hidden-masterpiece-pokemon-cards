@@ -83,7 +83,11 @@
 
             <div class="form-group">
               <label for="login-name">이름</label>
-              <input type="text" id="login-name" placeholder="예: 홍길동" required />
+              <div class="form-row-inline">
+                <input type="text" id="login-name" placeholder="예: 홍길동" required />
+                <button type="button" id="btn-find-name" class="btn-secondary" style="white-space:nowrap;">🔍 이름 찾기</button>
+              </div>
+              <small class="hint">이미 가입한 학생은 학년·반·번호 입력 후 [이름 찾기]를 누르세요.</small>
             </div>
 
             <button type="submit" class="btn-primary btn-lg">전시관 입장하기 🚀</button>
@@ -236,7 +240,10 @@
                 <input type="checkbox" id="card-is-public" checked />
                 전시관에 공개하기 (+100 XP & 보스 타격!)
               </label>
-              <button type="submit" class="btn-primary">💾 카드 저장 및 진화 확인</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="btn-save-draft" class="btn-secondary">📝 임시저장 (나만 보기)</button>
+                <button type="submit" class="btn-primary">💾 카드 저장 및 공개</button>
+              </div>
             </div>
           </form>
         </div>

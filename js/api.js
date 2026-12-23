@@ -449,5 +449,28 @@ export const api = {
       saveDemoDb(db);
     }
     return { success: true, stolen, winner_likes: winner.likes_count, loser_likes: loser.likes_count };
+  },
+
+  async findStudentName(missionCode, grade, cls, number) {
+    if (isLiveMode()) {
+      return callGasPost({
+        action: 'findStudentName',
+        mission_code: missionCode,
+        grade,
+        class: cls,
+        number
+      });
+    }
+
+    const db = initDemoDb();
+    const user = db.users.find(u =>
+      u.mission_code === missionCode &&
+      u.role !== 'teacher' &&
+      String(u.grade) === String(grade) &&
+      String(u.class) === String(cls) &&
+      String(u.number) === String(number)
+    );
+    if (!user) return { success: false, error: '해당 학번으로 등록된 학생을 찾을 수 없습니다.' };
+    return { success: true, name: user.name };
   }
 };

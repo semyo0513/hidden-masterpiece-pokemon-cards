@@ -93,6 +93,8 @@ function doPost(e) {
         return jsonResponse(moderateCard(body));
       case 'battleCards':
         return jsonResponse(battleCards(body));
+      case 'findStudentName':
+        return jsonResponse(findStudentName(body));
       default:
         return jsonResponse({ success: false, error: 'Unknown action: ' + action });
     }
@@ -403,6 +405,19 @@ function battleCards(body) {
     updateRowByIndex(SHEETS.CARDS, winner._rowIndex, winner);
   }
   return { success: true, stolen: steal, winner_likes: winner.likes_count, loser_likes: loser.likes_count };
+}
+
+function findStudentName(body) {
+  const users = getSheetObjects(SHEETS.USERS);
+  const user = users.find(u =>
+    u.mission_code === body.mission_code &&
+    u.role !== 'teacher' &&
+    String(u.grade) === String(body.grade) &&
+    String(u.class) === String(body.class) &&
+    String(u.number) === String(body.number)
+  );
+  if (!user) return { success: false, error: '해당 학번으로 등록된 학생을 찾을 수 없습니다.' };
+  return { success: true, name: user.name };
 }
 
 function addXpAndDamageBoss(missionCode, userId, amount) {
