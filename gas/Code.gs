@@ -22,7 +22,7 @@ const SHEETS = {
 
 const HEADERS = {
   Missions: ['mission_code', 'title', 'target_boss_hp', 'status', 'revision_focus_mode', 'created_at'],
-  Users: ['user_id', 'mission_code', 'grade', 'class', 'number', 'name', 'role', 'xp', 'badges', 'school', 'email', 'password', 'created_at'],
+  Users: ['user_id', 'mission_code', 'grade', 'class', 'number', 'name', 'role', 'xp', 'badges', 'created_at', 'school', 'email', 'password'],
   Cards: [
     'card_id', 'user_id', 'mission_code', 'title', 'genre_type', 'age_rating',
     'hp_rating', 'image_url', 'skill_1_title', 'skill_1_desc', 'skill_2_title', 'skill_2_desc',
