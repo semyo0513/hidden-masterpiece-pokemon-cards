@@ -6,6 +6,7 @@ const state = {
   mission: null,
   users: [],
   cards: [],
+  likes: [],
   comments: [],
   raid: null,
   myCard: null,
@@ -291,6 +292,7 @@ async function refreshMissionData() {
   state.mission = res.mission;
   state.users = res.users || [];
   state.cards = res.cards || [];
+  state.likes = res.likes || [];
   state.comments = res.comments || [];
   state.raid = res.raid;
 
@@ -464,7 +466,32 @@ function populateClassFilter() {
     classes.map(cls => `<option value="${cls}">${cls}</option>`).join('');
 }
 
+function renderMySentLikes() {
+  const myLikes = state.likes.filter(l => l.user_id === state.user?.user_id);
+  const likedCards = myLikes
+    .map(l => state.cards.find(c => c.card_id === l.card_id))
+    .filter(Boolean);
+
+  $('my-sent-likes-count').textContent = likedCards.length;
+  const container = $('my-sent-likes-list');
+  if (likedCards.length === 0) {
+    container.innerHTML = '<span class="hint">아직 하트를 보낸 작품이 없습니다.</span>';
+    return;
+  }
+  container.innerHTML = likedCards.map(c =>
+    `<button type="button" class="hof-tab" data-liked-card="${c.card_id}">❤️ ${c.title} (${c.author_label})</button>`
+  ).join('');
+
+  container.querySelectorAll('[data-liked-card]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const card = state.cards.find(c => c.card_id === btn.dataset.likedCard);
+      if (card) openCardModal(card);
+    });
+  });
+}
+
 function renderExhibition() {
+  renderMySentLikes();
   const genre = $('filter-genre').value;
   const cls = $('filter-class').value;
   const query = $('filter-search').value.trim().toLowerCase();
@@ -541,7 +568,13 @@ function renderModalComments(cardId) {
 
 async function handleModalLike() {
   if (!state.selectedCardId) return;
-  const res = await api.toggleLike(state.selectedCardId, state.user.user_id);
+  const res = await withLoading('❤️ 하트를 보내는 중입니다...', async () => {
+    const likeRes = await api.toggleLike(state.selectedCardId, state.user.user_id);
+    if (likeRes.success && !likeRes.alreadyLiked) {
+      await refreshMissionData();
+    }
+    return likeRes;
+  });
   if (!res.success) return;
   if (res.alreadyLiked) {
     alert('이미 "보고 싶어요"를 누른 카드입니다!');
@@ -549,7 +582,6 @@ async function handleModalLike() {
   }
   $('modal-like-count').textContent = res.likes_count;
   triggerCriticalEffect('❤️ 보고 싶어요! (+20 XP)');
-  await refreshMissionData();
   renderExhibition();
 }
 
