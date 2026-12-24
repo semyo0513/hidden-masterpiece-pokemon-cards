@@ -62,6 +62,11 @@ function init() {
   $('teacher-login-form').addEventListener('submit', handleTeacherLogin);
   $('teacher-register-form').addEventListener('submit', handleTeacherRegister);
   $('btn-logout').addEventListener('click', handleLogout);
+  $('btn-refresh-data').addEventListener('click', handleRefreshData);
+  $('btn-edit-profile').addEventListener('click', openProfileModal);
+  $('btn-close-profile-modal').addEventListener('click', closeProfileModal);
+  $('profile-modal-backdrop').addEventListener('click', closeProfileModal);
+  $('profile-form').addEventListener('submit', handleSaveProfile);
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
@@ -211,6 +216,73 @@ function handleLogout() {
   $('app-header').classList.add('hidden');
   document.querySelectorAll('.view-section').forEach(v => v.classList.add('hidden'));
   $('view-login').classList.remove('hidden');
+}
+
+async function handleRefreshData() {
+  if (!state.mission) return;
+  await withLoading('최신 데이터를 불러오는 중입니다...', async () => {
+    await refreshMissionData();
+  });
+  const activeBtn = document.querySelector('.nav-btn.active');
+  if (activeBtn) switchView(activeBtn.dataset.view);
+}
+
+function openProfileModal() {
+  if (!state.user) return;
+  const isTeacher = state.user.role === 'teacher';
+  $('profile-student-fields').classList.toggle('hidden', isTeacher);
+  $('profile-teacher-fields').classList.toggle('hidden', !isTeacher);
+
+  if (isTeacher) {
+    $('prof-school').value = state.user.school || '';
+    $('prof-teacher-name').value = state.user.name || '';
+    $('prof-email').value = state.user.email || '';
+    $('prof-password').value = '';
+  } else {
+    $('prof-grade').value = String(state.user.grade || '1');
+    $('prof-class').value = state.user.class || '';
+    $('prof-number').value = state.user.number || '';
+    $('prof-student-name').value = state.user.name || '';
+  }
+  $('profile-modal').classList.remove('hidden');
+}
+
+function closeProfileModal() {
+  $('profile-modal').classList.add('hidden');
+}
+
+async function handleSaveProfile(e) {
+  e.preventDefault();
+  if (!state.user) return;
+  const isTeacher = state.user.role === 'teacher';
+  const payload = { user_id: state.user.user_id };
+
+  if (isTeacher) {
+    payload.school = $('prof-school').value.trim();
+    payload.name = $('prof-teacher-name').value.trim();
+    payload.email = $('prof-email').value.trim();
+    const pw = $('prof-password').value;
+    if (pw) payload.password = pw;
+  } else {
+    payload.grade = $('prof-grade').value;
+    payload.class = $('prof-class').value;
+    payload.number = $('prof-number').value;
+    payload.name = $('prof-student-name').value.trim();
+  }
+
+  const res = await withLoading('계정 정보를 수정하는 중입니다...', () => api.updateUser(payload));
+  if (!res.success) {
+    alert(res.error || '정보 수정에 실패했습니다.');
+    return;
+  }
+
+  state.user = res.user;
+  $('header-user-info').textContent = isTeacher
+    ? `👨‍🏫 ${state.user.name} 교사`
+    : `${state.user.grade}학년 ${state.user.class}반 ${state.user.name}`;
+  await refreshMissionData();
+  closeProfileModal();
+  alert('계정 정보가 수정되었습니다!');
 }
 
 async function refreshMissionData() {

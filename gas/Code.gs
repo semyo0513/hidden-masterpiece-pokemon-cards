@@ -9,7 +9,7 @@
  * 5. [배포] -> [새 배포] -> 유형: [웹 앱], 액세스 권한: [모든 사용자]로 배포 후 웹 앱 URL을 복사합니다.
  */
 
-const DRIVE_FOLDER_ID = 'YOUR_GOOGLE_DRIVE_FOLDER_ID'; // 여기에 구글 드라이브 폴더 ID 입력
+const DRIVE_FOLDER_ID = '14fklnvktPX7fUNMkxlIaE8OPdsYFG7Vs'; // 여기에 구글 드라이브 폴더 ID 입력
 
 const SHEETS = {
   MISSIONS: 'Missions',
@@ -95,6 +95,8 @@ function doPost(e) {
         return jsonResponse(battleCards(body));
       case 'findStudentName':
         return jsonResponse(findStudentName(body));
+      case 'updateUser':
+        return jsonResponse(updateUser(body));
       default:
         return jsonResponse({ success: false, error: 'Unknown action: ' + action });
     }
@@ -418,6 +420,34 @@ function findStudentName(body) {
   );
   if (!user) return { success: false, error: '해당 학번으로 등록된 학생을 찾을 수 없습니다.' };
   return { success: true, name: user.name };
+}
+
+function updateUser(body) {
+  const users = getSheetObjects(SHEETS.USERS);
+  const user = users.find(u => u.user_id === body.user_id);
+  if (!user) return { success: false, error: '사용자를 찾을 수 없습니다.' };
+
+  if (user.role === 'teacher') {
+    if (body.school !== undefined) user.school = body.school;
+    if (body.name !== undefined) user.name = body.name;
+    if (body.email !== undefined) user.email = body.email;
+    if (body.password) user.password = body.password;
+  } else {
+    if (body.grade !== undefined) user.grade = body.grade;
+    if (body.class !== undefined) user.class = body.class;
+    if (body.number !== undefined) user.number = body.number;
+    if (body.name !== undefined) user.name = body.name;
+
+    const cards = getSheetObjects(SHEETS.CARDS);
+    const myCard = cards.find(c => c.user_id === user.user_id);
+    if (myCard) {
+      myCard.author_label = `${user.grade}학년 ${user.class}반 ${user.name}`;
+      updateRowByIndex(SHEETS.CARDS, myCard._rowIndex, myCard);
+    }
+  }
+
+  updateRowByIndex(SHEETS.USERS, user._rowIndex, user);
+  return { success: true, user };
 }
 
 function addXpAndDamageBoss(missionCode, userId, amount) {

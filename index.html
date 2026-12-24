@@ -33,6 +33,8 @@
 
     <div class="header-right">
       <span id="mode-indicator" class="mode-pill">로컬 데모 모드</span>
+      <button id="btn-refresh-data" class="btn-outline-sm" title="최신 데이터 불러오기">🔄 새로고침</button>
+      <button id="btn-edit-profile" class="btn-outline-sm" title="내 계정 정보 수정">⚙️ 내 정보</button>
       <span id="header-user-info" class="user-pill">-</span>
       <button id="btn-logout" class="btn-outline-sm">로그아웃</button>
     </div>
@@ -434,6 +436,62 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 내 계정 정보 수정 모달 -->
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-backdrop" id="profile-modal-backdrop"></div>
+    <div class="modal-content" style="max-width:460px;">
+      <button id="btn-close-profile-modal" class="modal-close">✕</button>
+      <h3 style="margin-bottom:16px;">⚙️ 내 계정 정보 수정</h3>
+      <form id="profile-form" class="login-form">
+        <div id="profile-student-fields">
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="prof-grade">학년</label>
+              <select id="prof-grade">
+                <option value="1">1학년</option>
+                <option value="2">2학년</option>
+                <option value="3">3학년</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="prof-class">반</label>
+              <input type="number" id="prof-class" min="1" max="15" />
+            </div>
+            <div class="form-group">
+              <label for="prof-number">번호</label>
+              <input type="number" id="prof-number" min="1" max="40" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="prof-student-name">이름</label>
+            <input type="text" id="prof-student-name" />
+          </div>
+        </div>
+
+        <div id="profile-teacher-fields" class="hidden">
+          <div class="form-group">
+            <label for="prof-school">학교명</label>
+            <input type="text" id="prof-school" />
+          </div>
+          <div class="form-group">
+            <label for="prof-teacher-name">교사명</label>
+            <input type="text" id="prof-teacher-name" />
+          </div>
+          <div class="form-group">
+            <label for="prof-email">이메일</label>
+            <input type="email" id="prof-email" />
+          </div>
+          <div class="form-group">
+            <label for="prof-password">새 비밀번호 (변경 시에만 입력)</label>
+            <input type="password" id="prof-password" placeholder="변경하지 않으려면 비워두세요" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary btn-lg">💾 정보 저장하기</button>
+      </form>
     </div>
   </div>
 

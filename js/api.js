@@ -472,5 +472,32 @@ export const api = {
     );
     if (!user) return { success: false, error: '해당 학번으로 등록된 학생을 찾을 수 없습니다.' };
     return { success: true, name: user.name };
+  },
+
+  async updateUser(payload) {
+    if (isLiveMode()) return callGasPost({ action: 'updateUser', ...payload });
+
+    const db = initDemoDb();
+    const user = db.users.find(u => u.user_id === payload.user_id);
+    if (!user) return { success: false, error: '사용자를 찾을 수 없습니다.' };
+
+    if (user.role === 'teacher') {
+      if (payload.school !== undefined) user.school = payload.school;
+      if (payload.name !== undefined) user.name = payload.name;
+      if (payload.email !== undefined) user.email = payload.email;
+      if (payload.password) user.password = payload.password;
+    } else {
+      if (payload.grade !== undefined) user.grade = payload.grade;
+      if (payload.class !== undefined) user.class = payload.class;
+      if (payload.number !== undefined) user.number = payload.number;
+      if (payload.name !== undefined) user.name = payload.name;
+
+      const myCard = db.cards.find(c => c.user_id === user.user_id);
+      if (myCard) {
+        myCard.author_label = `${user.grade}학년 ${user.class}반 ${user.name}`;
+      }
+    }
+    saveDemoDb(db);
+    return { success: true, user };
   }
 };
